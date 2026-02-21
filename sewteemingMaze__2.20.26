@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Quiet Orchard</title>
+<style>
+  html,body{
+    margin:0;
+    padding:0;
+    background:#f7f4ee;
+    overflow:hidden;
+    font-family: ui-monospace, Menlo, Consolas, monospace;
+  }
+  #ui{
+    position:fixed;
+    top:8px;
+    left:8px;
+    z-index:10;
+  }
+  #basket{
+    border:2px solid #2b2b2b;
+    padding:6px 10px;
+    background:#f7f4ee;
+  }
+  canvas{display:block;}
+</style>
+</head>
+<body>
+
+<div id="ui">
+  <div id="basket">Inventory: <span id="inv">(empty)</span></div>
+</div>
+
+<canvas id="game" width="900" height="450"></canvas>
+
+<script>
+/* ===================== SETUP ===================== */
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+const gy = 320;
+
+/* ===================== INPUT ===================== */
+const keys = {left:false,right:false,up:false,down:false};
+addEventListener("keydown",e=>{
+  if(e.key==="ArrowLeft")keys.left=true;
+  if(e.key==="ArrowRight")keys.right=true;
+  if(e.key==="ArrowUp")keys.up=true;
+  if(e.key==="ArrowDown")keys.down=true;
+});
+addEventListener("keyup",e=>{
+  if(e.key==="ArrowLeft")keys.left=false;
+  if(e.key==="ArrowRight")keys.right=false;
+  if(e.key==="ArrowUp")keys.up=false;
+  if(e.key==="ArrowDown")keys.down=false;
+});
+
+/* ===================== WORLD ===================== */
+let cameraX = 0;
+const inventory = [];
+
+/* ===================== PLAYER ===================== */
+const player = {
+  x:120,
+  y:0,
+  w:36,
+  h:50,
+  vy:0,
+  jumping:false
+};
+
+/* ===================== FROG ===================== */
+const frog = {
+  x:620,
+  w:48,
+  h:36,
+  bob:0
+};
+let frogActive = false;
+
+/* ===================== APPLE ===================== */
+const apple = {
+  x:260,
+  y:gy-140,
+  vy:0,
+  falling:false,
+  landed:false,
+  split:false,
+  pickupable:false,
+  picked:false
+};
+let appleFragments = [
+  {dx:-16},
+  {dx:0},
+  {dx:16}
+];
+
+/* ===================== HELPERS ===================== */
+function roundRect(x,y,w,h,r){
+  ctx.beginPath();
+  ctx.moveTo(x+r,y);
+  ctx.lineTo(x+w-r,y);
+  ctx.quadraticCurveTo(x+w,y,x+w,y+r);
+  ctx.lineTo(x+w,y+h-r);
+  ctx.quadraticCurveTo(x+w,y+h,x+w-r,y+h);
+  ctx.lineTo(x+r,y+h);
+  ctx.quadraticCurveTo(x,y+h,x,y+h-r);
+  ctx.lineTo(x,y+r);
+  ctx.quadraticCurveTo(x,y,x+r,y);
+  ctx.closePath();
+}
+
+/* ===================== UPDATE ===================== */
+function update(){
+  /* player movement */
+  if(keys.left) player.x-=3;
+  if(keys.right) player.x+=3;
+
+  if(keys.up && !player.jumping){
+    player.vy = 12;
+    player.jumping = true;
+  }
+
+  player.y += player.vy;
+  player.vy -= 0.8;
+  if(player.y<=0){
+    player.y=0;
+    player.vy=0;
+    player.jumping=false;
+  }
+
+  /* apple fall */
+  if(!apple.falling && !apple.landed){
+    apple.falling=true;
+  }
+
+  if(apple.falling){
+    apple.vy += 0.25;
+    apple.y += apple.vy;
+    if(apple.y >= gy-14){
+      apple.y = gy-14;
+      apple.falling=false;
+      apple.landed=true;
+      apple.split=true;
+      apple.pickupable=true;
+    }
+  }
+
+  /* apple pickup */
+  const pc = player.x + player.w/2;
+  if(
+    apple.pickupable &&
+    !apple.picked &&
+    Math.abs(pc - apple.x) < 40 &&
+    keys.down
+  ){
+    apple.picked = true;
+    inventory.push("apple");
+    document.getElementById("inv").textContent = inventory.join(", ");
+  }
+
+  frog.bob += 0.05;
+
+  cameraX += (player.x - cameraX - canvas.width*0.4)*0.08;
+
+  draw();
+  requestAnimationFrame(update);
+}
+
+/* ===================== DRAW ===================== */
+function draw(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+
+  /* sky */
+  const sky = ctx.createLinearGradient(0,0,0,gy);
+  sky.addColorStop(0,"#e8d3a8");
+  sky.addColorStop(1,"#b28a58");
+  ctx.fillStyle = sky;
+  ctx.fillRect(0,0,canvas.width,gy);
+
+  /* distant trees */
+  ctx.fillStyle="rgba(70,90,60,0.35)";
+  for(let i=0;i<8;i++){
+    ctx.beginPath();
+    ctx.arc(i*220-cameraX*0.3,gy-120,90,0,Math.PI*2);
+    ctx.fill();
+  }
+
+  /* ground */
+  ctx.fillStyle="#6a6f4a";
+  ctx.fillRect(0,gy,canvas.width,canvas.height-gy);
+
+  /* apple tree */
+  ctx.fillStyle="#6b4026";
+  ctx.fillRect(260-cameraX-10,gy-100,20,100);
+  ctx.fillStyle="rgba(90,120,70,0.9)";
+  ctx.beginPath();
+  ctx.arc(260-cameraX,gy-130,50,0,Math.PI*2);
+  ctx.fill();
+
+  /* apple */
+  if(!apple.picked){
+    if(!apple.split){
+      ctx.fillStyle="#8b2e2a";
+      ctx.beginPath();
+      ctx.arc(apple.x-cameraX,apple.y,7,0,Math.PI*2);
+      ctx.fill();
+    }else{
+      appleFragments.forEach(f=>{
+        ctx.fillStyle="#8b2e2a";
+        ctx.beginPath();
+        ctx.arc(
+          apple.x-cameraX+f.dx,
+          apple.y,
+          5,
+          0,Math.PI*2
+        );
+        ctx.fill();
+      });
+    }
+  }
+
+  /* frog */
+  const fx = frog.x-cameraX;
+  const fy = gy-frog.h + Math.sin(frog.bob)*2;
+  ctx.fillStyle="#6f8f6a";
+  roundRect(fx,fy,frog.w,frog.h,10);
+  ctx.fill();
+
+  /* hat */
+  ctx.fillStyle="#2a2320";
+  ctx.fillRect(fx+10,fy-14,28,6);
+  ctx.fillRect(fx+16,fy-28,16,14);
+
+  /* player */
+  const px = player.x-cameraX;
+  const py = gy-player.h-player.y;
+  ctx.fillStyle="#7a78b8";
+  roundRect(px,py,player.w,player.h,8);
+  ctx.fill();
+}
+
+/* ===================== START ===================== */
+update();
+</script>
+
+</body>
+</html>
